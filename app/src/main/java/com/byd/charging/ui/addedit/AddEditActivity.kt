@@ -21,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.widget.doAfterTextChanged
 import androidx.lifecycle.lifecycleScope
 import com.byd.charging.R
 import com.byd.charging.data.ChargingSession
@@ -33,9 +34,11 @@ import com.byd.charging.util.NumberUtil
 import com.byd.charging.ui.settings.SettingsActivity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import java.util.Calendar
 import java.util.Locale
+import kotlin.coroutines.resume
 
 class AddEditActivity : AppCompatActivity() {
 
@@ -58,6 +61,9 @@ class AddEditActivity : AppCompatActivity() {
     private var savedLatitude = 0.0
     private var savedLongitude = 0.0
     private var gpsLoading = false
+
+    /** True jakmile fajfku "do plna" nastavil uzivatel (nebo ulozeny zaznam) - odhad ji pak nemeni. */
+    private var fullTankSetByUser = false
     private var activeLocationListener: LocationListener? = null
     private val locationTimeoutHandler = Handler(Looper.getMainLooper())
     private val locationManager by lazy {
@@ -152,9 +158,11 @@ class AddEditActivity : AppCompatActivity() {
                 binding.tilChargedKwh.hint = getString(if (isGas) R.string.label_charged_liters else R.string.label_charged_kwh)
                 binding.tilPricePerKwh.hint = getString(if (isGas) R.string.label_price_per_liter else R.string.label_price_per_kwh)
 
-                // Skrýt nerelevantní pole pro benzín
+                // Skrýt nerelevantní pole pro benzín. Čas tankování zůstává - určuje
+                // pořadí více tankování v jeden den.
                 val electricVisibility = if (isGas) View.GONE else View.VISIBLE
-                binding.tilStartTime.visibility = electricVisibility
+                binding.tilStartTime.visibility = View.VISIBLE
+                binding.cbFullTank.visibility = if (isGas) View.VISIBLE else View.GONE
                 binding.tilEndTime.visibility = electricVisibility
                 binding.tilDuration.visibility = electricVisibility
                 binding.tilPower.visibility = electricVisibility
@@ -251,6 +259,10 @@ class AddEditActivity : AppCompatActivity() {
         binding.etSocStart.setText(if (s.hasSocStart) NumberUtil.formatForInput(s.socStart) else "")
         binding.etSocEnd.setText(if (s.hasSocEnd) NumberUtil.formatForInput(s.socEnd) else "")
 
+        // Ulozeny priznak ma prednost pred odhadem z mnozstvi
+        binding.cbFullTank.isChecked = s.fullTank
+        fullTankSetByUser = true
+
         // Výpočet doby trvání pro zobrazení v HH:mm
         val duration = DateUtil.calculateDuration(s.startTime, s.endTime)
         binding.etDuration.setText(DateUtil.formatDuration(duration))
@@ -328,6 +340,8 @@ class AddEditActivity : AppCompatActivity() {
         binding.etStartMeter.onFocusChangeListener = View.OnFocusChangeListener(onFocusLost)
         binding.etEndMeter.onFocusChangeListener = View.OnFocusChangeListener(onFocusLost)
         binding.etChargedKwh.onFocusChangeListener = View.OnFocusChangeListener(onFocusLost)
+        binding.etChargedKwh.doAfterTextChanged { suggestFullTank() }
+        binding.cbFullTank.setOnClickListener { fullTankSetByUser = true }
         binding.etMainMeter.onFocusChangeListener = View.OnFocusChangeListener(onFocusLost)
         binding.etMainMeterEnd.onFocusChangeListener = View.OnFocusChangeListener(onFocusLost)
         binding.etGarageMeterStart.onFocusChangeListener = View.OnFocusChangeListener(onFocusLost)
@@ -434,6 +448,30 @@ class AddEditActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Predvyplni fajfku "do plna" podle natankovaneho mnozstvi: male dotankovani
+     * (do PARTIAL_FILL_MAX_LITERS) do plna nebyva. Jakmile uzivatel fajfku zmeni
+     * sam, nebo jde o editaci ulozeneho zaznamu, odhad uz do ni nezasahuje.
+     */
+    private fun suggestFullTank() {
+        if (fullTankSetByUser) return
+        val liters = NumberUtil.parse(binding.etChargedKwh.text.toString()) ?: return
+        binding.cbFullTank.isChecked = ChargingSession.guessFullTank(liters)
+    }
+
+    /** Zobrazi varovani s volbou Ulozit / Zrusit; vrati true, pokud uzivatel chce ulozit. */
+    private suspend fun confirmSave(titleRes: Int, message: String): Boolean =
+        suspendCancellableCoroutine { cont ->
+            val dialog = androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle(titleRes)
+                .setMessage(message)
+                .setPositiveButton(R.string.save) { _, _ -> if (cont.isActive) cont.resume(true) }
+                .setNegativeButton(R.string.cancel) { _, _ -> if (cont.isActive) cont.resume(false) }
+                .setOnCancelListener { if (cont.isActive) cont.resume(false) }
+                .show()
+            cont.invokeOnCancellation { dialog.dismiss() }
+        }
+
     private fun saveSession() {
         if (gpsLoading) {
             Toast.makeText(this, R.string.gps_loading, Toast.LENGTH_SHORT).show()
@@ -515,25 +553,27 @@ class AddEditActivity : AppCompatActivity() {
             longitude     = lng,
             odometer      = odo,
             socStart      = socStart,
-            socEnd        = socEnd
+            socEnd        = socEnd,
+            fullTank      = if (isGas) binding.cbFullTank.isChecked else true
         )
 
         lifecycleScope.launch {
-            val duplicate = viewModel.findDuplicate(session)
-            if (duplicate != null) {
-                androidx.appcompat.app.AlertDialog.Builder(this@AddEditActivity)
-                    .setTitle(R.string.duplicate_warning_title)
-                    .setMessage(R.string.duplicate_warning_message)
-                    .setPositiveButton(R.string.save) { _, _ -> 
-                        viewModel.saveSession(session)
-                        finish()
-                    }
-                    .setNegativeButton(R.string.cancel, null)
-                    .show()
-            } else {
-                viewModel.saveSession(session)
-                finish()
+            // Vic litru, nez se vejde do nadrze: typicky preklep nebo spatne nastaveni
+            val tankCapacity = SettingsActivity.getTankCapacity(this@AddEditActivity)
+            if (isGas && chargedKwh > tankCapacity) {
+                val message = getString(
+                    R.string.tank_overflow_message,
+                    NumberUtil.format(chargedKwh), NumberUtil.format(tankCapacity)
+                )
+                if (!confirmSave(R.string.tank_overflow_title, message)) return@launch
             }
+
+            if (viewModel.findDuplicate(session) != null &&
+                !confirmSave(R.string.duplicate_warning_title, getString(R.string.duplicate_warning_message))
+            ) return@launch
+
+            viewModel.saveSession(session)
+            finish()
         }
     }
 

@@ -23,7 +23,8 @@ class CsvRoundTripTest {
         socEnd: Double = ChargingSession.SOC_UNSET,
         type: ChargingType = ChargingType.HOME_GRID,
         note: String = "",
-        locationName: String = ""
+        locationName: String = "",
+        fullTank: Boolean = true
     ) = ChargingSession(
         date = date,
         startTime = startTime,
@@ -38,7 +39,8 @@ class CsvRoundTripTest {
         locationName = locationName,
         odometer = odometer,
         socStart = socStart,
-        socEnd = socEnd
+        socEnd = socEnd,
+        fullTank = fullTank
     )
 
     private fun roundTrip(sessions: List<ChargingSession>): List<ChargingSession> =
@@ -76,6 +78,29 @@ class CsvRoundTripTest {
         val restored = roundTrip(listOf(original)).single()
         assertEquals(original.note, restored.note)
         assertEquals(original.locationName, restored.locationName)
+    }
+
+    @Test
+    fun `priznak do plna prezije zalohu i obnovu`() {
+        val originals = listOf(
+            session(type = ChargingType.GASOLINE, chargedKwh = 38.0, fullTank = true),
+            session(type = ChargingType.GASOLINE, chargedKwh = 25.0, fullTank = false)
+        )
+        assertEquals(listOf(true, false), roundTrip(originals).map { it.fullTank })
+    }
+
+    @Test
+    fun `stara zaloha bez sloupce do plna se odhadne z mnozstvi`() {
+        val originals = listOf(
+            session(type = ChargingType.GASOLINE, chargedKwh = 38.0),
+            session(type = ChargingType.GASOLINE, chargedKwh = 7.0)
+        )
+        // Odstranit posledni sloupec "Do plna" - tak vypadala zaloha pred verzi DB 7
+        val oldCsv = String(CsvExporter.buildCsv(originals), Charsets.UTF_8)
+            .lines()
+            .joinToString(System.lineSeparator()) { it.substringBeforeLast(';') }
+        val restored = CsvImporter.parseCsvText(oldCsv)
+        assertEquals(listOf(true, false), restored.map { it.fullTank })
     }
 
     @Test

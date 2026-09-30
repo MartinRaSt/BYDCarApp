@@ -249,7 +249,8 @@ class EnergyFragment : Fragment() {
             totals = totals,
             batteryConsumptionPer100Km = EvCalc.batteryConsumptionPer100Km(allSessions, capacity),
             averageEfficiency = EvCalc.averageEfficiency(allSessions, capacity),
-            electricRangeKm = EvCalc.electricRangeKm(allSessions, capacity)
+            electricRangeKm = EvCalc.electricRangeKm(allSessions, capacity),
+            fuelPer100Km = EvCalc.gasolineConsumption(allSessions)?.averagePer100Km
         )
     }
 
@@ -313,8 +314,9 @@ class EnergyFragment : Fragment() {
                 if (isGas) st.totals.gasolineLiters else st.totals.electricKwh
             binding.chipCost.isChecked ->
                 if (isGas) st.totals.gasolineCost else st.totals.electricCost
+            // Benzin: metoda plna - plna nadrz (castecna tankovani nezkresli mesic)
             else ->
-                if (isGas) st.totals.gasolineLitersPer100Km else st.totals.electricKwhPer100Km
+                if (isGas) st.fuelPer100Km else st.totals.electricKwhPer100Km
         }?.takeIf { it > 0.0 }
     }
 
@@ -362,13 +364,25 @@ class EnergyFragment : Fragment() {
                 addRow(container, getString(R.string.stats_avg_consumption),
                     getString(R.string.fmt_consumption, round1(it)))
             }
-            consumption?.lastPer100Km?.let {
+            val last = consumption?.lastPer100Km
+            val lastKm = consumption?.lastDistanceKm
+            if (last != null && lastKm != null) {
                 addRow(container, getString(R.string.stats_last_consumption),
-                    getString(R.string.fmt_consumption, round1(it)))
+                    getString(R.string.fmt_consumption_over_km, round1(last), round0(lastKm)))
+            }
+            val tank = SettingsActivity.getTankCapacity(requireContext())
+            EvCalc.fullTankRangeKm(consumption?.averagePer100Km, tank)?.let {
+                addRow(container, getString(R.string.stats_fuel_range),
+                    getString(R.string.fmt_range_tank, round0(it), NumberUtil.format(tank)))
             }
         } else {
-            // Uvnitr roku: litry v obdobi na kilometry najete v obdobi
+            // Uvnitr roku: useky plna - plna nadrz, ktere v obdobi skoncily,
+            // a pro srovnani litry v obdobi na kilometry najete v obdobi
             binding.tvConsumptionHint.setText(R.string.hint_period_consumption)
+            stats?.fuelPer100Km?.let {
+                addRow(container, getString(R.string.stats_fuel_consumption_period),
+                    getString(R.string.fmt_consumption, round1(it)))
+            }
             stats?.totals?.gasolineLitersPer100Km?.takeIf { it > 0.0 }?.let {
                 addRow(container, getString(R.string.stats_avg_consumption),
                     getString(R.string.fmt_consumption, round1(it)))
@@ -405,6 +419,15 @@ class EnergyFragment : Fragment() {
         stats?.batteryConsumptionPer100Km?.let {
             addRow(container, getString(R.string.stats_battery_consumption),
                 getString(R.string.fmt_kwh_per_100km, round1(it)))
+        }
+        // Posledni usek jizdy na baterii - jen pro celou historii, v obdobi by
+        // "posledni" usek zavisel na tom, kde obdobi konci
+        if (selectedYear == null) {
+            val capacity = SettingsActivity.getBatteryCapacity(requireContext())
+            EvCalc.lastBatteryConsumptionPer100Km(inPeriod, capacity)?.let {
+                addRow(container, getString(R.string.stats_last_battery_consumption),
+                    getString(R.string.fmt_kwh_per_100km, round1(it)))
+            }
         }
         stats?.electricRangeKm?.let {
             addRow(container, getString(R.string.stats_electric_range),

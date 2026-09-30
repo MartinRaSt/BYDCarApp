@@ -113,7 +113,8 @@ object CsvExporter {
                     "GPS šířka", "GPS délka",
                     "Hlavní elektroměr konec (kWh)", "Garáž začátek (kWh)", "Garáž konec (kWh)",
                     "Tachometr (km)",
-                    "Baterie začátek (%)", "Baterie konec (%)"
+                    "Baterie začátek (%)", "Baterie konec (%)",
+                    "Do plna"
                 ).joinToString(SEP)
             )
             sessions.forEach { s ->
@@ -141,7 +142,8 @@ object CsvExporter {
                         NumberUtil.format(s.garageMeterEndKwh),
                         NumberUtil.format(s.odometer),
                         soc(s.socStart),
-                        soc(s.socEnd)
+                        soc(s.socEnd),
+                        if (s.fullTank) "1" else "0"
                     ).joinToString(SEP)
                 )
             }

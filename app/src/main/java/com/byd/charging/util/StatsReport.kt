@@ -58,6 +58,7 @@ object StatsReport {
             rangeKm = EvCalc.electricRangeKm(sessions, batteryCapacityKwh),
             efficiency = EvCalc.averageEfficiency(sessions, batteryCapacityKwh)
         )
+        appendFullTankLines(context, sb, sessions, batteryCapacityKwh)
         sb.appendLine()
 
         // --- Podle sezony ---
@@ -86,6 +87,34 @@ object StatsReport {
 
         sb.appendLine(context.getString(R.string.report_footer))
         return sb.toString()
+    }
+
+    /**
+     * Spotreba metodou plna - plna nadrz a posledni useky - jen pro celou historii,
+     * v sezone by "posledni" usek nedaval smysl.
+     */
+    private fun appendFullTankLines(
+        context: Context,
+        sb: StringBuilder,
+        sessions: List<ChargingSession>,
+        batteryCapacityKwh: Double
+    ) {
+        fun line(labelRes: Int, value: String) {
+            sb.appendLine("  " + context.getString(labelRes) + ": " + value)
+        }
+        val fuel = EvCalc.gasolineConsumption(sessions)
+        fuel?.averagePer100Km?.let {
+            line(R.string.stats_fuel_consumption_period, context.getString(R.string.fmt_consumption, round1(it)))
+        }
+        val last = fuel?.lastPer100Km
+        val lastKm = fuel?.lastDistanceKm
+        if (last != null && lastKm != null) {
+            line(R.string.stats_last_consumption,
+                context.getString(R.string.fmt_consumption_over_km, round1(last), round0(lastKm)))
+        }
+        EvCalc.lastBatteryConsumptionPer100Km(sessions, batteryCapacityKwh)?.let {
+            line(R.string.stats_last_battery_consumption, context.getString(R.string.fmt_kwh_per_100km, round1(it)))
+        }
     }
 
     /** Jeden blok cisel - pouziva se pro celek i pro kazdou sezonu. */
@@ -164,7 +193,8 @@ object StatsReport {
                     "Cena elektrina (Kc)", "Cena benzin (Kc)",
                     "Elektrina na 100 km (kWh)", "Benzin na 100 km (l)",
                     "Spotreba baterie (kWh/100 km)", "Dojezd na plnou baterii (km)",
-                    "Ucinnost nabijeni (%)", "Naklady na 100 km (Kc)"
+                    "Ucinnost nabijeni (%)", "Naklady na 100 km (Kc)",
+                    "Benzin plna-plna nadrz (l/100 km)"
                 ).joinToString(SEP)
             )
 
@@ -177,7 +207,8 @@ object StatsReport {
                     totals = EvCalc.totals(sessions),
                     batteryConsumption = EvCalc.batteryConsumptionPer100Km(sessions, batteryCapacityKwh),
                     rangeKm = EvCalc.electricRangeKm(sessions, batteryCapacityKwh),
-                    efficiency = EvCalc.averageEfficiency(sessions, batteryCapacityKwh)
+                    efficiency = EvCalc.averageEfficiency(sessions, batteryCapacityKwh),
+                    fuelPer100Km = EvCalc.gasolineConsumption(sessions)?.averagePer100Km
                 )
             )
 
@@ -191,7 +222,8 @@ object StatsReport {
                         totals = s.totals,
                         batteryConsumption = s.batteryConsumptionPer100Km,
                         rangeKm = s.electricRangeKm,
-                        efficiency = s.averageEfficiency
+                        efficiency = s.averageEfficiency,
+                        fuelPer100Km = s.fuelPer100Km
                     )
                 )
             }
@@ -207,7 +239,8 @@ object StatsReport {
                         totals = st.totals,
                         batteryConsumption = st.batteryConsumptionPer100Km,
                         rangeKm = st.electricRangeKm,
-                        efficiency = st.averageEfficiency
+                        efficiency = st.averageEfficiency,
+                        fuelPer100Km = st.fuelPer100Km
                     )
                 )
             }
@@ -222,7 +255,8 @@ object StatsReport {
         totals: EvCalc.Totals?,
         batteryConsumption: Double?,
         rangeKm: Double?,
-        efficiency: Double?
+        efficiency: Double?,
+        fuelPer100Km: Double?
     ): String = listOf(
         section,
         period,
@@ -237,7 +271,8 @@ object StatsReport {
         num(batteryConsumption),
         num(rangeKm),
         num(efficiency?.let { it * 100 }),
-        num(totals?.totalCostPer100Km)
+        num(totals?.totalCostPer100Km),
+        num(fuelPer100Km)
     ).joinToString(SEP)
 
     /** Chybejici hodnota jde do CSV jako pomlcka, ne jako nula. */

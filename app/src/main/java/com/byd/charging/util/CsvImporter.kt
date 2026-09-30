@@ -157,6 +157,11 @@ object CsvImporter {
             val socStart = parseSoc(f, 18)
             val socEnd   = parseSoc(f, 19)
 
+            // Sloupec 20: tankovani do plna (volitelne). Starsi zaloha ho nema - pak se
+            // odhadne z mnozstvi stejne jako pri migraci databaze v6 -> v7.
+            val fullTank = if (f.size > 20 && f[20].isNotBlank()) f[20].trim() != "0"
+                           else ChargingSession.guessFullTank(charged)
+
             ChargingSession(
                 id            = 0L,    // Room přiřadí nové auto-generované ID
                 date          = date,
@@ -177,7 +182,8 @@ object CsvImporter {
                 garageMeterEndKwh = garageEnd,
                 odometer      = odo,
                 socStart      = socStart,
-                socEnd        = socEnd
+                socEnd        = socEnd,
+                fullTank      = fullTank
             )
         } catch (e: Exception) {
             Log.e(TAG, "Unexpected error parsing line: $line", e)

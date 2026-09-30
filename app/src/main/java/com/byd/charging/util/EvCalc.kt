@@ -36,6 +36,14 @@ object EvCalc {
     private const val MIN_PLAUSIBLE_CONSUMPTION = 8.0
     private const val MAX_PLAUSIBLE_CONSUMPTION = 60.0
 
+    /**
+     * Chronologicke poradi zaznamu: datum, cas zacatku a nakonec poradi zadani (id).
+     * Id rozhoduje pri vice zaznamech v jeden den bez zadaneho casu (00:00) - napr.
+     * dve nabijeni za den - aby poradi nezaviselo na tom, jak je vrati databaze.
+     */
+    val CHRONOLOGICAL: Comparator<ChargingSession> =
+        compareBy<ChargingSession>({ it.date }, { it.startTime }, { it.id })
+
     // ---------------------------------------------------------------
     // Prevody mezi procenty baterie a kWh
     // ---------------------------------------------------------------
@@ -120,7 +128,7 @@ object EvCalc {
     fun legs(sessions: List<ChargingSession>): List<Leg> {
         val ordered = sessions
             .filter { it.odometer > 0.0 }
-            .sortedWith(compareBy({ it.date }, { it.startTime }))
+            .sortedWith(CHRONOLOGICAL)
 
         val result = mutableListOf<Leg>()
         for (i in 1 until ordered.size) {
@@ -198,7 +206,7 @@ object EvCalc {
     fun drainSamples(sessions: List<ChargingSession>, batteryCapacityKwh: Double): List<DrainSample> {
         if (batteryCapacityKwh <= 0.0) return emptyList()
 
-        val ordered = sessions.sortedWith(compareBy({ it.date }, { it.startTime }))
+        val ordered = sessions.sortedWith(CHRONOLOGICAL)
         val samples = mutableListOf<DrainSample>()
 
         var prev: ChargingSession? = null
@@ -276,6 +284,13 @@ object EvCalc {
         return gain / consumption * 100.0
     }
 
+    /**
+     * Spotreba baterie na poslednim useku jizdy na baterii (mezi poslednimi dvema
+     * nabijenimi se zadanymi %), v kWh/100 km. Null pokud takovy usek neexistuje.
+     */
+    fun lastBatteryConsumptionPer100Km(sessions: List<ChargingSession>, batteryCapacityKwh: Double): Double? =
+        drainSamples(sessions, batteryCapacityKwh).lastOrNull()?.kwhPer100Km
+
     /** Prumerna ucinnost nabijeni pres zaznamy, ktere ji umoznuji spocitat. */
     fun averageEfficiency(sessions: List<ChargingSession>, batteryCapacityKwh: Double): Double? {
         val values = sessions.mapNotNull { efficiency(it, batteryCapacityKwh) }
@@ -288,64 +303,105 @@ object EvCalc {
     // Benzin
     // ---------------------------------------------------------------
 
-    /** Spotreba benzinu; kterakoliv polozka muze byt null, kdyz na ni nejsou data. */
-    data class GasolineConsumption(
-        /** Spotreba od predposledniho tankovani k poslednimu, l/100 km. */
-        val lastPer100Km: Double?,
-        /** Prumer pres celou evidovanou historii tankovani, l/100 km. */
-        val averagePer100Km: Double?,
-        /** Prumerna cena za litr pres vsechna tankovani. */
-        val averagePricePerLiter: Double?,
-        val fillUpCount: Int
-    )
+    /**
+     * Usek mezi dvema tankovanimi do plna se zadanym tachometrem.
+     * [liters] je vse natankovane po prvnim z nich az do druheho vcetne - tedy i
+     * castecna dotankovani mezi nimi. Tolik paliva se na [distanceKm] spotrebovalo.
+     */
+    data class FuelInterval(
+        val startDate: String,
+        val endDate: String,
+        val distanceKm: Double,
+        val liters: Double
+    ) {
+        val litersPer100Km: Double get() = liters / distanceKm * 100.0
+    }
 
     /**
-     * Spotreba benzinu metodou plne nadrze.
+     * Useky mezi tankovanimi do plna (metoda plna - plna nadrz).
      *
-     * Predpoklad: pri kazdem tankovani se natankuje do plna. Vzdalenost mezi
-     * dvema tankovanimi pak odpovida palivu natankovanemu pri tom druhem z nich,
-     * proto se litry scitaji az od druheho zaznamu - prvni naplnil nadrz pro
-     * cestu, ktera se teprve pojede.
-     *
-     * Tankovani bez vyplneneho tachometru se preskakuji - bez nej nelze urcit
-     * vzdalenost a zaznam by rozhodil poradi.
+     * Nadrz je na zacatku i na konci useku plna, takze natankovane litry odpovidaji
+     * spotrebe na ujete vzdalenosti - vcetne kilometru ujetych na elektrinu.
+     * Castecne tankovani usek neukonci, jen se jeho litry pricitaji. Stejne se chova
+     * tankovani do plna bez tachometru: jeho litry se zapocitaji, ale vzdalenost od
+     * nej merit nelze. Tankovani pred prvnim plnym se tachometrem nezapocita - neni
+     * znamo, z jake hladiny se tankovalo.
      */
-    fun gasolineConsumption(sessions: List<ChargingSession>): GasolineConsumption? {
-        val fillUps = sessions
+    fun fuelIntervals(sessions: List<ChargingSession>): List<FuelInterval> {
+        val fills = sessions
             .filter { it.type == ChargingType.GASOLINE }
-            .filter { it.odometer > 0.0 }
-            .sortedBy { it.odometer }
+            .sortedWith(CHRONOLOGICAL)
 
-        if (fillUps.isEmpty()) return null
+        val result = mutableListOf<FuelInterval>()
+        var anchor: ChargingSession? = null
+        var liters = 0.0
+        for (f in fills) {
+            val a = anchor
+            if (a != null) liters += f.chargedKwh
+            if (!f.fullTank || f.odometer <= 0.0) continue
 
-        val averagePrice = fillUps
+            if (a != null) {
+                val distance = f.odometer - a.odometer
+                if (distance > 0.0 && liters > 0.0) {
+                    result += FuelInterval(a.date, f.date, distance, liters)
+                }
+            }
+            anchor = f
+            liters = 0.0
+        }
+        return result
+    }
+
+    /** Spotreba pres useky: soucet litru / soucet km * 100; null bez useku. */
+    fun fuelPer100Km(intervals: List<FuelInterval>): Double? {
+        val distance = intervals.sumOf { it.distanceKm }
+        if (distance <= 0.0) return null
+        return intervals.sumOf { it.liters } / distance * 100.0
+    }
+
+    /** Spotreba benzinu; kterakoliv polozka muze byt null, kdyz na ni nejsou data. */
+    data class GasolineConsumption(
+        /** Spotreba na poslednim useku plna - plna nadrz, l/100 km. */
+        val lastPer100Km: Double?,
+        /** Km ujete na poslednim useku plna - plna nadrz. */
+        val lastDistanceKm: Double?,
+        /** Prumer pres vsechny useky plna - plna nadrz, l/100 km. */
+        val averagePer100Km: Double?,
+        /** Prumerna cena za litr pres vsechna tankovani se zadanou cenou. */
+        val averagePricePerLiter: Double?,
+        /** Pocet vsech tankovani. */
+        val fillUpCount: Int,
+        /** Pocet useku plna - plna nadrz, ze kterych je spotreba spocitana. */
+        val intervalCount: Int
+    )
+
+    /** Spotreba benzinu metodou plne nadrze, viz [fuelIntervals]. Null bez tankovani. */
+    fun gasolineConsumption(sessions: List<ChargingSession>): GasolineConsumption? {
+        val fills = sessions.filter { it.type == ChargingType.GASOLINE }
+        if (fills.isEmpty()) return null
+
+        val averagePrice = fills
             .filter { it.pricePerKwh > 0.0 }
             .map { it.pricePerKwh }
             .takeIf { it.isNotEmpty() }
             ?.average()
 
-        if (fillUps.size < 2) {
-            return GasolineConsumption(null, null, averagePrice, fillUps.size)
-        }
+        val intervals = fuelIntervals(sessions)
+        val last = intervals.lastOrNull()
+        return GasolineConsumption(
+            lastPer100Km = last?.litersPer100Km,
+            lastDistanceKm = last?.distanceKm,
+            averagePer100Km = fuelPer100Km(intervals),
+            averagePricePerLiter = averagePrice,
+            fillUpCount = fills.size,
+            intervalCount = intervals.size
+        )
+    }
 
-        val last = fillUps.last()
-        val previous = fillUps[fillUps.size - 2]
-        val lastDistance = last.odometer - previous.odometer
-        val lastPer100 = if (lastDistance > 0.0 && last.chargedKwh > 0.0) {
-            last.chargedKwh / lastDistance * 100.0
-        } else {
-            null
-        }
-
-        val totalDistance = last.odometer - fillUps.first().odometer
-        val totalLiters = fillUps.drop(1).sumOf { it.chargedKwh }
-        val averagePer100 = if (totalDistance > 0.0 && totalLiters > 0.0) {
-            totalLiters / totalDistance * 100.0
-        } else {
-            null
-        }
-
-        return GasolineConsumption(lastPer100, averagePer100, averagePrice, fillUps.size)
+    /** Dojezd na plnou nadrz pri dane spotrebe; null pri nekladne kapacite nebo spotrebe. */
+    fun fullTankRangeKm(litersPer100Km: Double?, tankCapacityLiters: Double): Double? {
+        if (litersPer100Km == null || litersPer100Km <= 0.0 || tankCapacityLiters <= 0.0) return null
+        return tankCapacityLiters / litersPer100Km * 100.0
     }
 
     /** Prumerna cena za kWh pres nabijeni, kde je cena vyplnena. */
@@ -370,7 +426,12 @@ object EvCalc {
         /** Medianova ucinnost nabijeni (0-1); null pri malo datech. */
         val averageEfficiency: Double?,
         /** Odhad dojezdu na plnou baterii v km; null pri malo datech. */
-        val electricRangeKm: Double?
+        val electricRangeKm: Double?,
+        /**
+         * Spotreba benzinu metodou plna - plna nadrz, l/100 km; null bez useku.
+         * Usek patri do obdobi, ve kterem skoncil (tankovanim do plna).
+         */
+        val fuelPer100Km: Double? = null
     )
 
     /**
@@ -410,6 +471,11 @@ object EvCalc {
             }
             .groupBy({ it.first }, { it.second })
 
+        // Useky plna - plna nadrz trvaji casto pres mesic, proto se radi podle konce
+        val fuelByKey = fuelIntervals(sessions)
+            .mapNotNull { interval -> keyOf(interval.endDate)?.let { it to interval } }
+            .groupBy({ it.first }, { it.second })
+
         return sessions
             .groupBy { keyOf(it.date) }
             .mapNotNull { (key, list) ->
@@ -440,7 +506,8 @@ object EvCalc {
                         batteryCapacityKwh / consumption * 100.0
                     } else {
                         null
-                    }
+                    },
+                    fuelPer100Km = fuelPer100Km(fuelByKey[key].orEmpty())
                 )
             }
             .toMap()
@@ -517,7 +584,9 @@ object EvCalc {
         /** Medianova ucinnost nabijeni (0-1); null pri malo datech. */
         val averageEfficiency: Double?,
         /** Odhad dojezdu na plnou baterii v km; null pri malo datech. */
-        val electricRangeKm: Double?
+        val electricRangeKm: Double?,
+        /** Spotreba benzinu plna - plna nadrz v l/100 km; null bez useku. */
+        val fuelPer100Km: Double? = null
     )
 
     /**
@@ -546,7 +615,8 @@ object EvCalc {
                 totals = stats.totals,
                 batteryConsumptionPer100Km = stats.batteryConsumptionPer100Km,
                 averageEfficiency = stats.averageEfficiency,
-                electricRangeKm = stats.electricRangeKm
+                electricRangeKm = stats.electricRangeKm,
+                fuelPer100Km = stats.fuelPer100Km
             )
         }
     }

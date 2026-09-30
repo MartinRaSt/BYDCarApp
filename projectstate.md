@@ -14,7 +14,7 @@ Funkční, používaná. Databáze na telefonu je naplněna reálnými daty — 
 změna schématu proto musí mít explicitní `Migration`; `fallbackToDestructiveMigration`
 v projektu záměrně chybí.
 
-**Databáze: verze 6.** Migrace 1→2→3→4→5→6, všechny explicitní.
+**Databáze: verze 7.** Migrace 1→2→3→4→5→6→7, všechny explicitní (v7: příznak `fullTank`).
 Exportovaná schémata v `app/schemas/` (od verze 2; v1 export ještě neběžel).
 
 ## Struktura

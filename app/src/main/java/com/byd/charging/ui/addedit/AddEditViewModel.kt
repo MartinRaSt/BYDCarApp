@@ -9,7 +9,7 @@ import androidx.lifecycle.viewModelScope
 import com.byd.charging.data.ChargingDatabase
 import com.byd.charging.data.ChargingRepository
 import com.byd.charging.data.ChargingSession
-import com.byd.charging.util.DateUtil
+import com.byd.charging.util.DuplicateCheck
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,21 +75,7 @@ class AddEditViewModel(application: Application) : AndroidViewModel(application)
      * Kontrola duplicity. Vrací nalezenou podobnou relaci nebo null.
      */
     suspend fun findDuplicate(session: ChargingSession): ChargingSession? = withContext(Dispatchers.IO) {
-        val sameDay = repository.getSessionsByDate(session.date)
-        sameDay.find { existing ->
-            if (existing.id == session.id) return@find false // Ignorovat sebe sama při editaci
-            
-            // Podobnost 1: Stejný stav elektroměru
-            if (existing.startMeterKwh == session.startMeterKwh && session.startMeterKwh > 0) return@find true
-            
-            // Podobnost 2: Časový překryv nebo velmi blízký čas (např. 15 minut)
-            // absMinutesDiff, ne calculateDuration: ta pri zapornem rozdilu pricita
-            // 24 hodin, takze o par minut DRIVEJSI zaznam by duplicitou nikdy nebyl
-            val diff = DateUtil.absMinutesDiff(existing.startTime, session.startTime)
-            if (diff < 15) return@find true
-            
-            false
-        }
+        DuplicateCheck.find(session, repository.getSessionsByDate(session.date))
     }
 
     fun saveSession(session: ChargingSession) {

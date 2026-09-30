@@ -61,6 +61,24 @@ class StatsReportTest {
     }
 
     @Test
+    fun `CSV ma spotrebu benzinu plna - plna jako posledni sloupec`() {
+        val lines = csvLines(
+            listOf(
+                session("2026-01-10", odometer = 10_000.0, chargedKwh = 40.0, type = ChargingType.GASOLINE),
+                session("2026-02-10", odometer = 10_500.0, chargedKwh = 30.0, type = ChargingType.GASOLINE)
+            )
+        )
+        val columns = lines[0].split(";").size
+        assertEquals("Benzin plna-plna nadrz (l/100 km)", lines[0].split(";").last())
+        lines.forEach { assertEquals(columns, it.split(";").size) }
+
+        // 30 l na 500 km; usek patri do unora, kdy skoncil
+        assertEquals("6", lines.first { it.startsWith("CELKEM") }.split(";").last())
+        assertEquals("6", lines.first { it.startsWith("MESIC;2026-02") }.split(";").last())
+        assertEquals("-", lines.first { it.startsWith("MESIC;2026-01") }.split(";").last())
+    }
+
+    @Test
     fun `CSV obsahuje radek pro kazdou sezonu a kazdy mesic`() {
         val lines = csvLines(
             listOf(

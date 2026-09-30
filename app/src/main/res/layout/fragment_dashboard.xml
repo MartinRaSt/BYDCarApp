@@ -258,6 +258,24 @@
                 </LinearLayout>
 
                 <LinearLayout
+                    android:id="@+id/layoutFuelRange"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/stats_fuel_range" />
+                    <TextView
+                        android:id="@+id/tvFuelRange"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <LinearLayout
                     android:id="@+id/layoutDistance"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
@@ -341,6 +359,24 @@
                         android:textSize="11sp"
                         android:textColor="?android:attr/textColorSecondary"
                         android:text="@string/hint_battery_consumption" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/layoutLastBatteryConsumption"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:layout_marginTop="8dp">
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="@string/stats_last_battery_consumption" />
+                    <TextView
+                        android:id="@+id/tvLastBatteryConsumption"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:textStyle="bold" />
                 </LinearLayout>
 
                 <LinearLayout

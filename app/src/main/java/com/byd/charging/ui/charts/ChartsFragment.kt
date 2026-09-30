@@ -31,6 +31,11 @@ import java.util.Calendar
 
 class ChartsFragment : Fragment() {
 
+    private companion object {
+        /** Rezerva osy Y nad nejvyssi hodnotou trendu, aby popisky bodu nebyly oriznute. */
+        const val TREND_Y_HEADROOM = 1.2
+    }
+
     private var _binding: FragmentChartsBinding? = null
     private val binding get() = _binding!!
     private val viewModel: MainViewModel by activityViewModels()
@@ -138,6 +143,10 @@ class ChartsFragment : Fragment() {
                 showSocChart(viewModel.filteredSessions.value.orEmpty())
             b.chipEfficiency.isChecked ->
                 showEfficiencyChart(viewModel.filteredSessions.value.orEmpty())
+            b.chipFuelTrend.isChecked ->
+                showFuelTrendChart(viewModel.filteredSessions.value.orEmpty())
+            b.chipBatteryTrend.isChecked ->
+                showBatteryTrendChart(viewModel.filteredSessions.value.orEmpty())
         }
     }
 
@@ -361,7 +370,7 @@ class ChartsFragment : Fragment() {
     private fun showSocChart(sessions: List<ChargingSession>) {
         val ordered = sessions
             .filter { it.type != ChargingType.GASOLINE && (it.hasSocStart || it.hasSocEnd) }
-            .sortedWith(compareBy({ it.date }, { it.startTime }))
+            .sortedWith(EvCalc.CHRONOLOGICAL)
 
         if (ordered.isEmpty()) {
             showEmptyLineChart()
@@ -396,7 +405,7 @@ class ChartsFragment : Fragment() {
      */
     private fun showEfficiencyChart(sessions: List<ChargingSession>) {
         val capacity = SettingsActivity.getBatteryCapacity(requireContext())
-        val ordered = sessions.sortedWith(compareBy({ it.date }, { it.startTime }))
+        val ordered = sessions.sortedWith(EvCalc.CHRONOLOGICAL)
 
         val labels = mutableListOf<String>()
         val entries = mutableListOf<Entry>()
@@ -417,6 +426,46 @@ class ChartsFragment : Fragment() {
             labels,
             maxY = 110f
         )
+    }
+
+    /**
+     * Spotreba benzinu po usecich plna - plna nadrz; bod lezi na datu tankovani,
+     * kterym usek skoncil.
+     */
+    private fun showFuelTrendChart(sessions: List<ChargingSession>) {
+        val intervals = EvCalc.fuelIntervals(sessions)
+        drawTrend(
+            values = intervals.map { it.litersPer100Km },
+            labels = intervals.map { DateUtil.toDisplayDate(it.endDate) },
+            legendRes = R.string.chart_legend_fuel_trend,
+            colorRes = R.color.type_gasoline
+        )
+    }
+
+    /** Spotreba baterie po usecich jizdy mezi dvema nabitimi se zadanymi %. */
+    private fun showBatteryTrendChart(sessions: List<ChargingSession>) {
+        val capacity = SettingsActivity.getBatteryCapacity(requireContext())
+        val samples = EvCalc.drainSamples(sessions, capacity)
+        drawTrend(
+            values = samples.map { it.kwhPer100Km },
+            labels = samples.map { DateUtil.toDisplayDate(it.endDate) },
+            legendRes = R.string.chart_legend_battery_trend,
+            colorRes = R.color.type_fve
+        )
+    }
+
+    /** Jedna cara hodnot v case; osa Y s rezervou TREND_Y_HEADROOM nad maximem. */
+    private fun drawTrend(values: List<Double>, labels: List<String>, legendRes: Int, colorRes: Int) {
+        if (values.isEmpty()) {
+            showEmptyLineChart()
+            return
+        }
+        val entries = values.mapIndexed { i, v -> Entry(i.toFloat(), v.toFloat()) }
+        val set = lineDataSet(entries, getString(legendRes), colorRes).apply {
+            setDrawValues(true)
+            valueFormatter = oneDecimalFormatter()
+        }
+        drawLineChart(listOf(set), labels, maxY = (values.max() * TREND_Y_HEADROOM).toFloat())
     }
 
     private fun lineDataSet(entries: List<Entry>, label: String, colorRes: Int): LineDataSet {

@@ -8,5 +8,5 @@ package com.byd.charging.data
  * v ChargingDatabase - destruktivni fallback je v projektu zakazany.
  */
 object DbSchema {
-    const val VERSION = 6
+    const val VERSION = 7
 }

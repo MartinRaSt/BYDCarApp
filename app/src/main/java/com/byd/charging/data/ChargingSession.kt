@@ -35,7 +35,10 @@ data class ChargingSession(
 
     // --- v6: Stav baterie v procentech (SOC_UNSET = nezadano) ---
     val socStart: Double = SOC_UNSET,
-    val socEnd: Double = SOC_UNSET
+    val socEnd: Double = SOC_UNSET,
+
+    // --- v7: Tankovani do plne nadrze (jen pro benzin; u elektriny bez vyznamu) ---
+    val fullTank: Boolean = true
 ) {
     /** Celkové náklady (vypočítáno) */
     val totalCost: Double get() = chargedKwh * pricePerKwh
@@ -60,5 +63,15 @@ data class ChargingSession(
     companion object {
         /** Hodnota ve sloupcich socStart/socEnd znamenajici "uzivatel nezadal". */
         const val SOC_UNSET = -1.0
+
+        /**
+         * Tankovani do tohoto mnozstvi (vcetne) je podle autora dotankovani "pro jistotu",
+         * ne plna nadrz. Pouziva se jen jako vychozi odhad priznaku fullTank - pri migraci,
+         * importu stare zalohy a predvyplneni formulare; uzivatel ho muze vzdy zmenit.
+         */
+        const val PARTIAL_FILL_MAX_LITERS = 10.0
+
+        /** Odhad, zda tankovani daneho mnozstvi bylo do plna (viz [PARTIAL_FILL_MAX_LITERS]). */
+        fun guessFullTank(liters: Double): Boolean = liters > PARTIAL_FILL_MAX_LITERS
     }
 }

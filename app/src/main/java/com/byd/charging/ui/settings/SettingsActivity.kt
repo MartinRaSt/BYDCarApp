@@ -9,6 +9,7 @@ import com.byd.charging.R
 import com.byd.charging.databinding.ActivitySettingsBinding
 import com.byd.charging.ui.main.MainActivity
 import com.byd.charging.util.LocaleHelper
+import com.byd.charging.util.NumberUtil
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -18,18 +19,27 @@ class SettingsActivity : AppCompatActivity() {
         const val KEY_BATTERY_CAPACITY = "battery_capacity"
         const val KEY_THEME = "app_theme"
         
+        /** Vychozi objem nadrze v litrech (BYD autora ma 45 l). */
+        const val DEFAULT_TANK_CAPACITY = "45"
+        const val DEFAULT_BATTERY_CAPACITY = "18"
+
         const val THEME_SYSTEM = "system"
         const val THEME_LIGHT = "light"
         const val THEME_DARK = "dark"
         
-        fun getTankCapacity(context: Context): Double {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_TANK_CAPACITY, "43")?.toDoubleOrNull() ?: 43.0
-        }
-        
-        fun getBatteryCapacity(context: Context): Double {
-            return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(KEY_BATTERY_CAPACITY, "18")?.toDoubleOrNull() ?: 18.0
+        /** Objem nadrze v litrech; nevyplnene nebo neplatne nastaveni = vychozi hodnota. */
+        fun getTankCapacity(context: Context): Double =
+            readCapacity(context, KEY_TANK_CAPACITY, DEFAULT_TANK_CAPACITY)
+
+        /** Kapacita baterie v kWh; nevyplnene nebo neplatne nastaveni = vychozi hodnota. */
+        fun getBatteryCapacity(context: Context): Double =
+            readCapacity(context, KEY_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY)
+
+        /** Precte kladne cislo z nastaveni (tecka i carka); jinak vrati [default]. */
+        private fun readCapacity(context: Context, key: String, default: String): Double {
+            val raw = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(key, default)
+            return NumberUtil.parsePositive(raw.orEmpty()) ?: default.toDouble()
         }
     }
 
@@ -58,8 +68,8 @@ class SettingsActivity : AppCompatActivity() {
         title = getString(R.string.settings)
 
         val prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        binding.etTankCapacity.setText(prefs.getString(KEY_TANK_CAPACITY, "43"))
-        binding.etBatteryCapacity.setText(prefs.getString(KEY_BATTERY_CAPACITY, "18"))
+        binding.etTankCapacity.setText(prefs.getString(KEY_TANK_CAPACITY, DEFAULT_TANK_CAPACITY))
+        binding.etBatteryCapacity.setText(prefs.getString(KEY_BATTERY_CAPACITY, DEFAULT_BATTERY_CAPACITY))
 
         val adapter = ArrayAdapter(
             this,

@@ -73,7 +73,7 @@ for /f "skip=1 tokens=2" %%S in ('"%ADB%" devices 2^>nul') do (
 if "!DEVICE_COUNT!"=="0" (
     echo  [PRESKOCENO] Zadne zarizeni neni pripojene.
     echo.
-    echo  Migracni testy overuji, ze upgrade databaze v5 - v6 zachova vase data.
+    echo  Migracni testy overuji, ze upgrade databaze na aktualni verzi zachova vase data.
     echo  Pripojte telefon s povolenym ladenim pres USB a spustte tento skript znovu.
     echo  Teprve potom instalujte novou verzi aplikace.
     echo.
@@ -95,7 +95,7 @@ echo.
 echo  ================================================
 echo   VSECHNY TESTY PROSLY
 echo  ================================================
-echo   Migrace databaze v5 - v6 zachova stavajici data.
+echo   Migrace databaze na aktualni verzi zachova stavajici data.
 echo   Muzete spustit build_release.bat a nainstalovat novou verzi.
 echo.
 

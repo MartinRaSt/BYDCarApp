@@ -94,16 +94,30 @@ class DashboardFragment : Fragment() {
     private fun updateGasolineConsumption(sessions: List<ChargingSession>) {
         val consumption = EvCalc.gasolineConsumption(sessions)
 
+        // Posledni usek plna - plna nadrz, s ujetymi km
         val last = consumption?.lastPer100Km
-        show(binding.layoutLastConsumption, last != null) {
-            binding.tvLastConsumption.text =
-                getString(R.string.fmt_consumption, NumberUtil.format(round1(last!!)))
+        val lastKm = consumption?.lastDistanceKm
+        show(binding.layoutLastConsumption, last != null && lastKm != null) {
+            binding.tvLastConsumption.text = getString(
+                R.string.fmt_consumption_over_km,
+                NumberUtil.format(round1(last!!)), NumberUtil.format(Math.round(lastKm!!).toDouble())
+            )
         }
 
         val average = consumption?.averagePer100Km
         show(binding.layoutAvgConsumption, average != null) {
             binding.tvAvgConsumption.text =
                 getString(R.string.fmt_consumption, NumberUtil.format(round1(average!!)))
+        }
+
+        // Dojezd na plnou nadrz pri prumerne spotrebe od zacatku
+        val tank = SettingsActivity.getTankCapacity(requireContext())
+        val range = EvCalc.fullTankRangeKm(average, tank)
+        show(binding.layoutFuelRange, range != null) {
+            binding.tvFuelRange.text = getString(
+                R.string.fmt_range_tank,
+                NumberUtil.format(Math.round(range!!).toDouble()), NumberUtil.format(tank)
+            )
         }
     }
 
@@ -133,6 +147,13 @@ class DashboardFragment : Fragment() {
         show(binding.layoutBatteryConsumption, batteryPer100 != null) {
             binding.tvBatteryConsumption.text =
                 getString(R.string.fmt_kwh_per_100km, NumberUtil.format(round1(batteryPer100!!)))
+        }
+
+        // Spotreba baterie na poslednim useku mezi dvema nabitimi
+        val lastBattery = EvCalc.lastBatteryConsumptionPer100Km(sessions, capacity)
+        show(binding.layoutLastBatteryConsumption, lastBattery != null) {
+            binding.tvLastBatteryConsumption.text =
+                getString(R.string.fmt_kwh_per_100km, NumberUtil.format(round1(lastBattery!!)))
         }
 
         // Odhad dojezdu na plnou baterii

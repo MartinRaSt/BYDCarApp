@@ -489,3 +489,66 @@ Barvy textu podle světlého a tmavého motivu, popisky osy a formátování hod
 jsou u všech těchto grafů stejné. Jsou proto v `ui/charts/BarChartHelper.kt`,
 ne třikrát zkopírované po fragmentech. Helper sám vyřazuje sloupce bez hodnoty
 a vrací `false`, když nezbylo co kreslit.
+
+## 2026-09-30: Oprava falešné hlášky „Možná duplicita"
+
+Při uložení záznamu se objevovala hláška o duplicitě i u zcela nového
+záznamu. Dvě příčiny:
+
+1. **Nebral se v úvahu typ.** Tankování benzínu a nabíjení elektřiny v jeden
+   den (typicky u hybridu) se porovnávaly mezi sebou, takže blízký čas stačil
+   k hlášce.
+2. **Nezadaný čas se ukládá jako 00:00.** Dva záznamy téhož dne bez času měly
+   „stejný" začátek a vždy vypadaly jako duplicita.
+
+Kontrola je nově v `util/DuplicateCheck.kt` (čistá funkce, testy v
+`DuplicateCheckTest`). Za duplicitu se považuje záznam téhož dne **a téhož
+typu**, který má shodný nenulový počáteční stav elektroměru auta nebo
+elektroměru garáže, případně oba zadané začátky do 15 minut od sebe.
+Nevyplněný elektroměr (0) se neporovnává, takže u garáže lze zadat jen
+garážový elektroměr, nebo žádný. Benzín s datem a časem se porovnává jen
+s jiným tankováním. Čas 00:00 se bere jako nezadaný a neporovnává se.
+Hláška je pořád jen varování — záznam jde uložit i tak.
+
+## 2026-09-30: Tankování do plna, spotřeba plná–plná, nové statistiky (DB v7)
+
+### Tankování do plna
+- Nový sloupec `fullTank` (databáze **v7**, migrace `MIGRATION_6_7`). Migrace jen
+  přidává sloupec, žádná data nemaže. Stávající tankování dostanou „do plna",
+  kromě malých dotankování do 10 l (`ChargingSession.PARTIAL_FILL_MAX_LITERS`),
+  která byla podle autora jen „pro jistotu".
+- Ve formuláři je u benzínu fajfka **Natankováno do plna** (předem zaškrtnutá).
+  Když zadáš do 10 l, sama se odškrtne; jakmile na ni klikneš, odhad ji už nemění.
+  U uloženého záznamu platí uložená hodnota.
+- U benzínu je nově vidět i **čas** tankování — určuje pořadí více tankování za den.
+- Uložení víc litrů, než je velikost nádrže v nastavení, vyvolá varování (lze uložit).
+- Záloha CSV má nový poslední sloupec „Do plna" (1/0). Starší záloha bez něj se
+  při obnově odhadne stejně jako při migraci.
+- Výchozí velikost nádrže v nastavení je 45 l (dosud 43 l a nepoužívala se).
+  Uložená hodnota v nastavení má přednost.
+
+### Výpočet spotřeby benzínu (plná–plná nádrž)
+`EvCalc.fuelIntervals`: úsek začíná a končí tankováním do plna se zadaným
+tachometrem. Litry úseku = vše natankované po jeho začátku až po konec včetně,
+tedy i částečná dotankování. Tankování do plna bez tachometru se počítá jako
+částečné (litry ano, vzdálenost od něj ne). Tankování před prvním plným se
+nezapočítá. Spotřeba = litry / km × 100 a zahrnuje i km ujeté na elektřinu.
+Dříve se předpokládalo, že každé tankování bylo do plna.
+
+### Pořadí více záznamů za den
+Všechny výpočty řadí záznamy přes `EvCalc.CHRONOLOGICAL`: datum, čas a nakonec
+pořadí zadání (id). Dvě nabíjení nebo tankování v jeden den tak dávají správné úseky.
+
+### Nové statistiky
+| Kde | Co přibylo |
+|-----|------------|
+| Přehled | spotřeba za poslední nádrž i s km, dojezd na plnou nádrž, spotřeba baterie od minulého nabití |
+| Grafy → Benzín | celá historie: poslední nádrž s km, dojezd na plnou nádrž; rok/měsíc: spotřeba plná–plná; sloupec „Spotřeba" počítá metodou plná–plná (úsek patří do měsíce, kdy skončil) |
+| Grafy → Elektřina | spotřeba baterie od minulého nabití (celá historie) |
+| Grafy → Celkem | nové grafy **Spotřeba benzínu** (po nádržích) a **Spotřeba baterie** (po úsecích mezi nabitími) |
+| Report statistik | textový i CSV; CSV má nový poslední sloupec „Benzin plna-plna nadrz (l/100 km)" |
+
+Testy: `EvCalcTest` (úseky plná–plná, částečná tankování, pořadí v jednom dni,
+dojezd), `CsvRoundTripTest` (fajfka v záloze, stará záloha), `StatsReportTest`
+(nový sloupec), `MigrationTest.migrate6To7_oznaci_stavajici_tankovani_do_plna`
+(na zařízení, jen v balíčku `com.byd.charging.debug`).

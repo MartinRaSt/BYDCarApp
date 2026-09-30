@@ -91,7 +91,7 @@
     <string name="stats_total_gas_val">%1$s l</string>
     <string name="stats_total_cost">Celková cena</string>
     <string name="stats_avg_consumption">Celková průměrná spotřeba</string>
-    <string name="stats_last_consumption">Spotřeba od min. tankování</string>
+    <string name="stats_last_consumption">Spotřeba za poslední nádrž</string>
     <string name="stats_total_cost_val">%1$s Kč</string>
     <string name="stats_sessions">Záznamy</string>
     <string name="stats_sessions_val">%1$d ×</string>
@@ -105,7 +105,7 @@
     <string name="error_invalid_charged">Nabité kWh musí být větší než 0</string>
     <string name="error_invalid_number">Zadejte platné nezáporné číslo</string>
     <string name="duplicate_warning_title">Možná duplicita</string>
-    <string name="duplicate_warning_message">Podobný záznam už existuje (shodný čas nebo stav elektroměru). Chcete jej přesto uložit?</string>
+    <string name="duplicate_warning_message">Podobný záznam stejného typu už existuje (shodný čas nebo stav elektroměru). Chcete jej přesto uložit?</string>
     <string name="export_failed">Export se nezdařil</string>
     <string name="no_email_app">Nebyla nalezena žádná emailová aplikace</string>
     <string name="import_failed">Import se nezdařil</string>
@@ -224,7 +224,7 @@
     <string name="energy_section_consumption">Spotřeba</string>
     <string name="stats_avg_price_liter">Průměrná cena za litr</string>
     <string name="stats_avg_price_kwh">Průměrná cena za kWh</string>
-    <string name="hint_full_tank">Metodou plné nádrže – předpokládá se tankování do plné.</string>
+    <string name="hint_full_tank">Metodou plná–plná nádrž: litry natankované mezi dvěma tankováními do plna na ujeté km (včetně jízdy na elektřinu).</string>
     <string name="fmt_breakdown_value">%1$s (%2$d×)</string>
 
     <!-- Vyber obdobi na zalozkach energie -->
@@ -264,4 +264,18 @@
     <string name="chart_quick_overview">Rychlý přehled</string>
     <string name="chart_by_years">Po letech</string>
     <string name="chart_by_months">Po měsících</string>
+
+    <!-- Tankovani do plna a statistiky spotreby (DB v7) -->
+    <string name="label_full_tank">Natankováno do plna</string>
+    <string name="tank_overflow_title">Víc než objem nádrže</string>
+    <string name="tank_overflow_message">Natankováno %1$s l, ale nádrž má podle nastavení %2$s l. Zkontrolujte množství nebo velikost nádrže v nastavení. Uložit přesto?</string>
+    <string name="fmt_consumption_over_km">%1$s l/100 km (%2$s km)</string>
+    <string name="fmt_range_tank">%1$s km (%2$s l)</string>
+    <string name="stats_fuel_range">Dojezd na plnou nádrž</string>
+    <string name="stats_last_battery_consumption">Spotřeba baterie od min. nabití</string>
+    <string name="stats_fuel_consumption_period">Spotřeba (plná–plná nádrž)</string>
+    <string name="chart_fuel_trend">Spotřeba benzínu</string>
+    <string name="chart_battery_trend">Spotřeba baterie</string>
+    <string name="chart_legend_fuel_trend">l/100 km mezi tankováními do plna</string>
+    <string name="chart_legend_battery_trend">kWh/100 km mezi nabitími</string>
 </resources>

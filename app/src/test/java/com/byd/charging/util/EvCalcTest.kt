@@ -25,8 +25,11 @@ class EvCalcTest {
         socStart: Double = ChargingSession.SOC_UNSET,
         socEnd: Double = ChargingSession.SOC_UNSET,
         type: ChargingType = ChargingType.HOME_GRID,
-        pricePerKwh: Double = 0.0
+        pricePerKwh: Double = 0.0,
+        fullTank: Boolean = true,
+        id: Long = 0
     ) = ChargingSession(
+        id = id,
         date = date,
         startTime = startTime,
         endTime = endTime,
@@ -38,7 +41,8 @@ class EvCalcTest {
         pricePerKwh = pricePerKwh,
         odometer = odometer,
         socStart = socStart,
-        socEnd = socEnd
+        socEnd = socEnd,
+        fullTank = fullTank
     )
 
     // --- Prevody procenta <-> kWh ---
@@ -214,6 +218,41 @@ class EvCalcTest {
     }
 
     @Test
+    fun `dve nabijeni v jeden den daji usek mezi sebou`() {
+        val sessions = listOf(
+            session(date = "2026-01-05", startTime = "18:00", odometer = 10_120.0, socStart = 40.0, socEnd = 100.0),
+            session(date = "2026-01-05", startTime = "07:00", odometer = 10_060.0, socStart = 20.0, socEnd = 100.0)
+        )
+        val samples = EvCalc.drainSamples(sessions, capacity)
+        assertEquals(1, samples.size)
+        // Pokles 100 % -> 40 % = 10,8 kWh na 60 km
+        assertEquals(18.0, samples[0].kwhPer100Km, 1e-9)
+    }
+
+    @Test
+    fun `dve nabijeni v jeden den bez casu se radi podle poradi zadani`() {
+        val sessions = listOf(
+            session(date = "2026-01-05", startTime = "00:00", odometer = 10_120.0,
+                    socStart = 40.0, socEnd = 100.0, id = 8),
+            session(date = "2026-01-05", startTime = "00:00", odometer = 10_060.0,
+                    socStart = 20.0, socEnd = 100.0, id = 7)
+        )
+        assertEquals(18.0, EvCalc.lastBatteryConsumptionPer100Km(sessions, capacity)!!, 1e-9)
+    }
+
+    @Test
+    fun `lastBatteryConsumptionPer100Km bere posledni usek`() {
+        val sessions = listOf(
+            session(date = "2026-01-01", odometer = 10_000.0, socStart = 20.0, socEnd = 100.0),
+            session(date = "2026-01-05", odometer = 10_060.0, socStart = 20.0, socEnd = 100.0),
+            session(date = "2026-01-10", odometer = 10_132.0, socStart = 20.0, socEnd = 100.0)
+        )
+        // Posledni usek: 14,4 kWh na 72 km
+        assertEquals(20.0, EvCalc.lastBatteryConsumptionPer100Km(sessions, capacity)!!, 1e-9)
+        assertNull(EvCalc.lastBatteryConsumptionPer100Km(sessions.take(1), capacity))
+    }
+
+    @Test
     fun `batteryConsumptionPer100Km vraci median pres useky`() {
         // Tri useky: 24, 20 a 30 kWh/100 km -> median 24
         val sessions = listOf(
@@ -315,9 +354,12 @@ class EvCalcTest {
 
     // --- Spotreba benzinu ---
 
-    private fun fill(date: String, odometer: Double, liters: Double, price: Double = 0.0) =
-        session(date = date, odometer = odometer, chargedKwh = liters,
-                pricePerKwh = price, type = ChargingType.GASOLINE)
+    private fun fill(
+        date: String, odometer: Double, liters: Double, price: Double = 0.0,
+        full: Boolean = true, id: Long = 0, time: String = "08:00"
+    ) = session(date = date, startTime = time, endTime = time, odometer = odometer,
+                chargedKwh = liters, pricePerKwh = price, type = ChargingType.GASOLINE,
+                fullTank = full, id = id)
 
     @Test
     fun `gasolineConsumption pocita metodou plne nadrze`() {
@@ -355,16 +397,107 @@ class EvCalcTest {
     }
 
     @Test
-    fun `tankovani bez tachometru se preskoci`() {
+    fun `tankovani do plna bez tachometru se zapocita jako castecne`() {
         val sessions = listOf(
             fill("2026-01-01", 10_000.0, 40.0),
             fill("2026-02-01", 0.0, 30.0),      // chybi odecet tachometru
             fill("2026-03-01", 11_000.0, 35.0)
         )
         val c = EvCalc.gasolineConsumption(sessions)!!
+        assertEquals(3, c.fillUpCount)
+        assertEquals(1, c.intervalCount)
+        // I bez tachometru se tech 30 l na useku spotrebovalo: 65 l na 1000 km
+        assertEquals(6.5, c.averagePer100Km!!, 1e-9)
+    }
+
+    @Test
+    fun `castecne dotankovani se pricte k useku plna - plna`() {
+        val sessions = listOf(
+            fill("2026-01-01", 10_000.0, 40.0),
+            fill("2026-01-15", 10_300.0, 8.0, full = false),   // pro jistotu
+            fill("2026-02-01", 10_800.0, 32.0)
+        )
+        val c = EvCalc.gasolineConsumption(sessions)!!
+        // (8 + 32) l na 800 km
+        assertEquals(5.0, c.lastPer100Km!!, 1e-9)
+        assertEquals(800.0, c.lastDistanceKm!!, 1e-9)
+        assertEquals(1, c.intervalCount)
+    }
+
+    @Test
+    fun `castecne tankovani usek neukonci ani s tachometrem`() {
+        val intervals = EvCalc.fuelIntervals(listOf(
+            fill("2026-01-01", 10_000.0, 40.0),
+            fill("2026-01-10", 10_200.0, 5.0, full = false),
+            fill("2026-01-20", 10_400.0, 6.0, full = false),
+            fill("2026-02-01", 10_600.0, 25.0)
+        ))
+        assertEquals(1, intervals.size)
+        assertEquals(600.0, intervals[0].distanceKm, 1e-9)
+        assertEquals(36.0, intervals[0].liters, 1e-9)
+    }
+
+    @Test
+    fun `tankovani pred prvnim plnym se nezapocita`() {
+        // Neni znamo, z jake hladiny se tankovalo
+        val sessions = listOf(
+            fill("2025-12-20", 9_800.0, 6.0, full = false),
+            fill("2026-01-01", 10_000.0, 40.0),
+            fill("2026-02-01", 10_500.0, 30.0)
+        )
+        assertEquals(6.0, EvCalc.gasolineConsumption(sessions)!!.averagePer100Km!!, 1e-9)
+    }
+
+    @Test
+    fun `bez dvou plnych tankovani neni spotreba`() {
+        val c = EvCalc.gasolineConsumption(listOf(
+            fill("2026-01-01", 10_000.0, 40.0),
+            fill("2026-02-01", 10_500.0, 8.0, full = false)
+        ))!!
+        assertNull(c.averagePer100Km)
+        assertNull(c.lastPer100Km)
         assertEquals(2, c.fillUpCount)
-        // 35 l na 1000 km
-        assertEquals(3.5, c.averagePer100Km!!, 1e-9)
+    }
+
+    @Test
+    fun `dve tankovani v jeden den bez casu se radi podle poradi zadani`() {
+        // Oba zaznamy maji 00:00; castecne bylo zadano prvni (mensi id)
+        val sessions = listOf(
+            fill("2026-02-01", 10_500.0, 30.0, id = 3, time = "00:00"),
+            fill("2026-02-01", 10_480.0, 5.0, full = false, id = 2, time = "00:00"),
+            fill("2026-01-01", 10_000.0, 40.0, id = 1)
+        )
+        val intervals = EvCalc.fuelIntervals(sessions)
+        assertEquals(1, intervals.size)
+        assertEquals(35.0, intervals[0].liters, 1e-9)
+        assertEquals(500.0, intervals[0].distanceKm, 1e-9)
+    }
+
+    @Test
+    fun `usek plna - plna se radi do obdobi, ve kterem skoncil`() {
+        val sessions = listOf(
+            fill("2026-01-20", 10_000.0, 40.0),
+            fill("2026-02-10", 10_500.0, 30.0),
+            fill("2026-03-05", 11_000.0, 35.0)
+        )
+        val byMonth = EvCalc.statsByMonth(sessions, capacity).associateBy { it.key }
+        assertNull(byMonth["2026-01"]!!.fuelPer100Km)
+        assertEquals(6.0, byMonth["2026-02"]!!.fuelPer100Km!!, 1e-9)
+        assertEquals(7.0, byMonth["2026-03"]!!.fuelPer100Km!!, 1e-9)
+    }
+
+    @Test
+    fun `dojezd na plnou nadrz`() {
+        assertEquals(750.0, EvCalc.fullTankRangeKm(6.0, 45.0)!!, 1e-9)
+        assertNull(EvCalc.fullTankRangeKm(null, 45.0))
+        assertNull(EvCalc.fullTankRangeKm(6.0, 0.0))
+    }
+
+    @Test
+    fun `odhad do plna podle mnozstvi`() {
+        assertTrue(ChargingSession.guessFullTank(38.0))
+        assertTrue(!ChargingSession.guessFullTank(ChargingSession.PARTIAL_FILL_MAX_LITERS))
+        assertTrue(!ChargingSession.guessFullTank(5.0))
     }
 
     @Test

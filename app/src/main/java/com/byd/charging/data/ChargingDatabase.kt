@@ -11,7 +11,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 @Database(
     entities = [ChargingSession::class],
     version = DbSchema.VERSION,
-    exportSchema = true          // generuje schemas/6.json pro sledování schématu ve VCS
+    exportSchema = true          // generuje schemas/<verze>.json pro sledování schématu ve VCS
 )
 abstract class ChargingDatabase : RoomDatabase() {
 
@@ -92,9 +92,28 @@ abstract class ChargingDatabase : RoomDatabase() {
             }
         }
 
+        /**
+         * Migrace v6 -> v7: priznak tankovani do plne nadrze (fullTank).
+         * Default 1: dosavadni vypocet spotreby predpokladal, ze kazde tankovani bylo
+         * do plna. Vyjimkou jsou mala tankovani (do PARTIAL_FILL_MAX_LITERS) - to bylo
+         * podle autora jen dotankovani pro jistotu, proto dostanou 0. Chybny odhad
+         * uzivatel opravi rucne v zaznamu.
+         */
+        private val MIGRATION_6_7 = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE charging_sessions ADD COLUMN fullTank INTEGER NOT NULL DEFAULT 1")
+                db.execSQL(
+                    "UPDATE charging_sessions SET fullTank = 0 " +
+                        "WHERE chargingType = 'GASOLINE' AND chargedKwh <= ?",
+                    arrayOf<Any>(ChargingSession.PARTIAL_FILL_MAX_LITERS)
+                )
+                Log.i(TAG, "Migration 6->7 completed")
+            }
+        }
+
         /** Vsechny migrace v poradi - pouziva je i migracni test. */
         val ALL_MIGRATIONS = arrayOf(
-            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6
+            MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7
         )
 
         fun getDatabase(context: Context): ChargingDatabase {

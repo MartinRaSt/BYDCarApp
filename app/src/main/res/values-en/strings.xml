@@ -87,7 +87,7 @@
     <string name="stats_total_gas_val">%1$s l</string>
     <string name="stats_total_cost">Total cost</string>
     <string name="stats_avg_consumption">Total average consumption</string>
-    <string name="stats_last_consumption">Last trip consumption</string>
+    <string name="stats_last_consumption">Consumption, last tank</string>
     <string name="stats_total_cost_val">%1$s CZK</string>
     <string name="stats_sessions">Records</string>
     <string name="stats_sessions_val">%1$d ×</string>
@@ -101,7 +101,7 @@
     <string name="error_invalid_charged">Charged kWh must be greater than 0</string>
     <string name="error_invalid_number">Please enter a valid non-negative number</string>
     <string name="duplicate_warning_title">Possible Duplicate</string>
-    <string name="duplicate_warning_message">A similar record already exists (same time or meter reading). Do you want to save it anyway?</string>
+    <string name="duplicate_warning_message">A similar record of the same type already exists (same time or meter reading). Do you want to save it anyway?</string>
     <string name="export_failed">Export failed</string>
     <string name="no_email_app">No email app found</string>
     <string name="import_failed">Import failed</string>
@@ -226,7 +226,7 @@
     <string name="energy_section_consumption">Consumption</string>
     <string name="stats_avg_price_liter">Average price per litre</string>
     <string name="stats_avg_price_kwh">Average price per kWh</string>
-    <string name="hint_full_tank">Full-tank method – assumes every fill-up is to full.</string>
+    <string name="hint_full_tank">Full-to-full method: litres filled between two full-tank fill-ups over the distance driven (including electric driving).</string>
     <string name="fmt_breakdown_value">%1$s (%2$d×)</string>
 
     <!-- Period selector on energy tabs -->
@@ -266,4 +266,18 @@
     <string name="chart_quick_overview">Quick overview</string>
     <string name="chart_by_years">By year</string>
     <string name="chart_by_months">By month</string>
+
+    <!-- Full tank flag and consumption statistics (DB v7) -->
+    <string name="label_full_tank">Filled to full tank</string>
+    <string name="tank_overflow_title">More than tank capacity</string>
+    <string name="tank_overflow_message">You entered %1$s l, but the tank holds %2$s l according to settings. Check the amount or the tank size in settings. Save anyway?</string>
+    <string name="fmt_consumption_over_km">%1$s l/100 km (%2$s km)</string>
+    <string name="fmt_range_tank">%1$s km (%2$s l)</string>
+    <string name="stats_fuel_range">Range on full tank</string>
+    <string name="stats_last_battery_consumption">Battery consumption since last charge</string>
+    <string name="stats_fuel_consumption_period">Consumption (full-to-full)</string>
+    <string name="chart_fuel_trend">Fuel consumption</string>
+    <string name="chart_battery_trend">Battery consumption</string>
+    <string name="chart_legend_fuel_trend">l/100 km between full fill-ups</string>
+    <string name="chart_legend_battery_trend">kWh/100 km between charges</string>
 </resources>
