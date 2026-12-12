@@ -53,6 +53,7 @@ Osobní nástroj v denním provozu, ne produkt pro distribuci.
 | `build_release.bat` | podepsaný AAB (`bundleRelease`) |
 | `git_sync.bat` | stáhne změny z GitHubu a odešle lokální commity |
 | `git_commit_push.bat ["popis"]` | commit všech změn a push na GitHub |
+| `backup_keys.bat ["složka"]` | záloha podpisových klíčů (`debug.keystore`, `KeyStore\`) s ověřením kopie |
 
 ---
 
