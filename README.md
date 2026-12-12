@@ -8,7 +8,55 @@ Osobní nástroj v denním provozu, ne produkt pro distribuci.
 
 ---
 
-## Co umí
+## Shrnutí
+
+**Co aplikace umí – v kostce**
+- evidence nabíjení (FVE, síť, garáž, veřejná nabíječka) a tankování benzínu
+  včetně tankování do plna / dotankování
+- tachometr, stav baterie v %, elektroměry, GPS místa, ceny
+- dopočet: účinnost nabíjení, spotřeba kWh/100 km, spotřeba benzínu metodou
+  plná–plná nádrž, dojezd na baterii i na nádrž, náklady na 100 km
+- přehled za měsíc i celkem, grafy (celkem, elektřina, benzín, porovnání období,
+  sezón, roků a typů nabíjení)
+- záloha a obnova (ZIP s CSV, do souboru nebo e-mailem), statistiky jako CSV
+- čeština/angličtina, světlý/tmavý motiv
+
+**Co je potřeba k rozjetí**
+
+| Co | Proč / poznámka |
+|----|-----------------|
+| PC s Windows (Linux/macOS jde přes `./gradlew`) | `.bat` skripty jsou pro Windows |
+| [Git](https://git-scm.com/) | stažení repozitáře, `git_sync.bat`, `git_commit_push.bat` |
+| [Android Studio](https://developer.android.com/studio) | přinese JDK 17, Android SDK 34 a `platform-tools` (adb) |
+| Android SDK Platform 34 + Build-Tools | doinstaluje Android Studio při otevření projektu |
+| `local.properties` s `sdk.dir=...` | cesta k SDK; vytvoří Android Studio, v gitu není |
+| `%USERPROFILE%\.android\debug.keystore` ze starého počítače | **jen pokud se má aktualizovat už nainstalovaná aplikace** – jinak nepůjde nainstalovat bez ztráty dat (viz níže) |
+| telefon s Androidem 8.0+ (API 26) | zapnuté *Ladění přes USB* v možnostech pro vývojáře |
+| internet při prvním buildu | Gradle 8.4 a knihovny se stáhnou samy |
+
+**Rozjetí krok za krokem**
+1. `git clone https://github.com/MartinRaSt/BYDCarApp.git`
+2. Otevřít složku v Android Studiu, nechat doběhnout *Gradle sync*
+   (vytvoří `local.properties`, doinstaluje SDK).
+3. Pokud už je aplikace na telefonu: zkopírovat `debug.keystore` ze starého
+   počítače do `%USERPROFILE%\.android\` a v aplikaci uložit zálohu.
+4. `run_tests.bat` – unit testy; s připojeným telefonem i migrační testy.
+5. `gradlew assembleRelease` → `app\build\outputs\apk\release\app-release.apk`
+6. Instalace: `adb install -r app\build\outputs\apk\release\app-release.apk`
+   (`-r` = aktualizace se zachováním dat).
+
+**Skripty v kořeni projektu**
+
+| Skript | Co dělá |
+|--------|---------|
+| `run_tests.bat` | unit testy + migrační testy (ty jen s připojeným zařízením) |
+| `build_release.bat` | podepsaný AAB (`bundleRelease`) |
+| `git_sync.bat` | stáhne změny z GitHubu a odešle lokální commity |
+| `git_commit_push.bat ["popis"]` | commit všech změn a push na GitHub |
+
+---
+
+## Co umí podrobně
 
 **Evidence záznamů**
 Nabíjení doma z FVE i ze sítě, v garáži, na veřejné nabíječce, a tankování
@@ -19,6 +67,8 @@ elektroměrů, tachometr, GPS poloha místa a stav baterie v procentech.
 Kolik kWh reálně přibylo v baterii, účinnost nabíjení (kWh do baterie / kWh
 ze zásuvky), skutečný průměrný výkon, spotřeba v kWh/100 km, odhad dojezdu
 na plnou baterii, náklady na 100 km v rozpadu na elektřinu a benzín.
+Spotřeba benzínu se počítá metodou plná–plná nádrž (částečná dotankování se
+přičtou do úseku), z ní dojezd na plnou nádrž; spotřeba baterie od minulého nabití.
 
 **Přehledy**
 Souhrn za aktuální měsíc i celkem, členění podle typu nabíjení, porovnání
@@ -64,7 +114,7 @@ app/src/main/java/com/byd/charging/
   ui/settings/ nastavení (jazyk, motiv, kapacita nádrže a baterie)
   util/        EvCalc (výpočty), StatsReport (přehled + CSV statistik),
                CSV export/import, DateUtil, NumberUtil, LocaleHelper
-app/schemas/           exportovaná schémata Room (verze 2–6)
+app/schemas/           exportovaná schémata Room (verze 2–7)
 app/src/test/          unit testy výpočtů, běží na PC
 app/src/androidTest/   migrační testy databáze, vyžadují zařízení
 documentation/         changelog, doplňuje se na konec
@@ -89,11 +139,11 @@ a potřebují telefon nebo emulátor.
 
 ## Databáze
 
-Aktuální verze schématu je **6**, definovaná v `DbSchema.VERSION`. Používá ji
+Aktuální verze schématu je **7**, definovaná v `DbSchema.VERSION`. Používá ji
 anotace `@Database` i dialog *O aplikaci*, takže zobrazená verze nemůže zastarat.
 
 Historie: v2 typ nabíjení a cena, v3 GPS, v4 rozšířené elektroměry,
-v5 tachometr, v6 stav baterie v procentech.
+v5 tachometr, v6 stav baterie v procentech, v7 tankování do plna.
 
 ### Pravidla, která nelze porušit
 
@@ -217,8 +267,8 @@ a zobrazí hlášku; kryto testem `CsvRoundTripTest`.
 ## Sestavení ze zdrojů
 
 ```bash
-git clone https://github.com/MartinRaSt/BYDAuto.git
-cd BYDAuto
+git clone https://github.com/MartinRaSt/BYDCarApp.git
+cd BYDCarApp
 ```
 
 Pak ještě vytvořit `local.properties` s cestou k Android SDK (v repozitáři
@@ -293,15 +343,16 @@ a po instalaci ji obnovit.
 ### Shrnutí pro nový počítač
 
 ```bash
-git clone https://github.com/MartinRaSt/BYDAuto.git
-cd BYDAuto
+git clone https://github.com/MartinRaSt/BYDCarApp.git
+cd BYDCarApp
 # otevřít v Android Studiu (vytvoří local.properties)
 # překopírovat debug.keystore ze starého počítače do %USERPROFILE%\.android\
 gradlew testDebugUnitTest
 gradlew assembleRelease
 ```
 
-Změny se přenášejí přes `git pull` a `git push` jako obvykle. `version.properties`
+Změny se přenášejí přes `git_sync.bat` a `git_commit_push.bat`
+(nebo `git pull` / `git push`). `version.properties`
 je v repozitáři, takže se číslo verze zvyšuje dál ze společného stavu — pokud
 se bude buildovat na obou strojích, je nutné před buildem `git pull`, jinak
 vznikne konflikt v tomto souboru.
