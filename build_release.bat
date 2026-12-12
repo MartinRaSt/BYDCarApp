@@ -7,7 +7,9 @@ title BYD Logger - Release Build
 :: ================================================================
 ::  KONFIGURACE - upravte pokud se zmenila umisteni
 :: ================================================================
-set "JAVA_HOME=D:\Android\AndroidStudio\jbr"
+rem Gradle 8.4 needs JDK 17; Android Studio's own jbr is now Java 25 and fails
+set "JAVA_HOME=%USERPROFILE%\.jdks\jbr-17.0.14"
+if not exist "%JAVA_HOME%\bin\java.exe" set "JAVA_HOME=D:\Android\AndroidStudio\jbr"
 set "KEY_ALIAS=byd-logger"
 
 :: Cesta k projektu = slozka tohoto .bat souboru

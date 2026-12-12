@@ -14,6 +14,8 @@ Osobní nástroj v denním provozu, ne produkt pro distribuci.
 - evidence nabíjení (FVE, síť, garáž, veřejná nabíječka) a tankování benzínu
   včetně tankování do plna / dotankování
 - tachometr, stav baterie v %, elektroměry, GPS místa, ceny
+- nový záznam si předvyplní výkon, cenu, místo a stavy elektroměrů z posledního
+  záznamu stejného typu (garáž navazuje na konečný stav minulého nabíjení v garáži)
 - dopočet: účinnost nabíjení, spotřeba kWh/100 km, spotřeba benzínu metodou
   plná–plná nádrž, dojezd na baterii i na nádrž, náklady na 100 km
 - přehled za měsíc i celkem, grafy (celkem, elektřina, benzín, porovnání období,

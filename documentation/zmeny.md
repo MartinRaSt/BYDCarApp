@@ -552,3 +552,23 @@ Testy: `EvCalcTest` (úseky plná–plná, částečná tankování, pořadí v 
 dojezd), `CsvRoundTripTest` (fajfka v záloze, stará záloha), `StatsReportTest`
 (nový sloupec), `MigrationTest.migrate6To7_oznaci_stavajici_tankovani_do_plna`
 (na zařízení, jen v balíčku `com.byd.charging.debug`).
+
+## 2026-12-12: Formulář si pamatuje hodnoty podle typu záznamu (bez změny DB)
+
+- Nový záznam předvyplní **výkon, cenu, místo (u veřejné nabíječky a garáže
+  i GPS)** z posledního záznamu **stejného typu**. Veřejná nabíječka tak
+  nabídne např. 6,6 kW, domácí nabíjení 1,9 kW.
+- Při přepnutí typu ve formuláři se hodnoty přepíšou na ty zapamatované pro nový
+  typ. Typ, který ještě nebyl použit, nechá pole prázdná (FVE dál nabízí cenu 0).
+- **Garáž:** počáteční stav elektroměru garáže i hlavního elektroměru se načte
+  z koncového stavu posledního nabíjení **v garáži** (dřív z posledního záznamu
+  jakéhokoliv typu, tedy často 0).
+- Tachometr = nejvyšší dosud zadaný stav (dřív z posledního záznamu, i když byl
+  prázdný).
+- **Žádná změna databáze ani migrace:** „zapamatované" hodnoty se počítají
+  z uložených záznamů (`util/FormDefaults.kt`), verze DB zůstává 7.
+- Úprava existujícího záznamu se nemění, předvyplňuje se jen nový záznam.
+- Test: `FormDefaultsTest`.
+- `run_tests.bat` a `build_release.bat` používají JDK 17
+  (`%USERPROFILE%\.jdks\jbr-17.0.14`); Java 25 z aktualizovaného Android Studia
+  s Gradlem 8.4 nefunguje.

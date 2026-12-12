@@ -27,9 +27,6 @@ class AddEditViewModel(application: Application) : AndroidViewModel(application)
     private val _currentSession = MutableLiveData<ChargingSession?>()
     val currentSession: LiveData<ChargingSession?> = _currentSession
 
-    private val _lastSession = MutableLiveData<ChargingSession?>()
-    val lastSession: LiveData<ChargingSession?> = _lastSession
-
     fun loadSession(id: Long) {
         viewModelScope.launch {
             try {
@@ -56,17 +53,6 @@ class AddEditViewModel(application: Application) : AndroidViewModel(application)
                 _allSessions.value = withContext(Dispatchers.IO) { repository.getAllSessionsOnce() }
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to load all sessions", e)
-            }
-        }
-    }
-
-    fun loadLastSession() {
-        viewModelScope.launch {
-            try {
-                val session = withContext(Dispatchers.IO) { repository.getLatestSession() }
-                _lastSession.value = session
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to load last session", e)
             }
         }
     }

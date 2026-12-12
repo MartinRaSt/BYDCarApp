@@ -29,6 +29,7 @@ import com.byd.charging.data.ChargingType
 import com.byd.charging.databinding.ActivityAddEditBinding
 import com.byd.charging.util.DateUtil
 import com.byd.charging.util.EvCalc
+import com.byd.charging.util.FormDefaults
 import com.byd.charging.util.LocaleHelper
 import com.byd.charging.util.NumberUtil
 import com.byd.charging.ui.settings.SettingsActivity
@@ -56,6 +57,12 @@ class AddEditActivity : AppCompatActivity() {
     private val viewModel: AddEditViewModel by viewModels()
     private var sessionId: Long = 0L
     private var lastUsedDateIso: String = ""
+
+    /** New record only: all saved records (source of remembered values), null until loaded. */
+    private var history: List<ChargingSession>? = null
+
+    /** Type whose remembered values are currently in the form. */
+    private var defaultsType: ChargingType? = null
 
     // --- GPS ---
     private var savedLatitude = 0.0
@@ -111,10 +118,8 @@ class AddEditActivity : AppCompatActivity() {
         } else {
             title = getString(R.string.add_charging)
             prefillCurrentDateTime()
-            viewModel.loadLastSession()
-            viewModel.lastSession.observe(this) { last ->
-                last?.let { prefillFromLast(it) }
-            }
+            viewModel.loadAllSessions()
+            viewModel.allSessions.observe(this) { prefillFromHistory(it) }
         }
 
         binding.etDate.setOnClickListener { showDatePicker() }
@@ -148,6 +153,9 @@ class AddEditActivity : AppCompatActivity() {
                 val type = ChargingType.all[pos]
                 val isGas = type == ChargingType.GASOLINE
                 val isGarage = type == ChargingType.GARAGE
+
+                // New record: switching the type loads the values remembered for that type
+                if (sessionId == 0L && history != null && type != defaultsType) applyTypeDefaults(type)
 
                 // Místo zobrazit pro PUBLIC, GARAGE a GASOLINE
                 binding.tilLocation.visibility =
@@ -284,35 +292,46 @@ class AddEditActivity : AppCompatActivity() {
         binding.etStartTime.setText(DateUtil.currentTimeHHMM())
     }
 
-    private fun prefillFromLast(last: ChargingSession) {
-        // Pamatujeme si datum posledního nabíjení pro kalendář
+    /** New record: values shared by all types, then the type of the latest record with its defaults. */
+    private fun prefillFromHistory(sessions: List<ChargingSession>) {
+        history = sessions
+        val last = FormDefaults.latest(sessions) ?: return
+
+        // The date picker opens at the date of the latest record
         lastUsedDateIso = last.date
-        
-        // Předvyplníme hodnoty, které se často opakují
-        binding.etPower.setText(NumberUtil.formatForInput(last.powerKw))
-        binding.etPricePerKwh.setText(NumberUtil.formatForInput(last.pricePerKwh))
-        binding.etLocation.setText(last.locationName)
-        binding.etOdometer.setText(NumberUtil.formatForInput(last.odometer))
-        
-        // Nový stav elektroměru začíná tam, kde minulý skončil
-        val nextStartMeter = last.startMeterKwh + last.chargedKwh
-        binding.etStartMeter.setText(NumberUtil.formatForInput(nextStartMeter))
-        
-        val nextMainMeter = if (last.mainMeterEndKwh > 0) last.mainMeterEndKwh else last.mainMeterKwh
-        binding.etMainMeter.setText(NumberUtil.formatForInput(nextMainMeter))
-        
-        val nextGarageMeter = if (last.garageMeterEndKwh > 0) last.garageMeterEndKwh else last.garageMeterStartKwh
-        binding.etGarageMeterStart.setText(NumberUtil.formatForInput(nextGarageMeter))
-        
-        // Typ nabíjení
+        FormDefaults.odometer(sessions)?.let { binding.etOdometer.setText(NumberUtil.formatForInput(it)) }
+
+        // Car meter continues where the latest record ended (field is hidden, kept for continuity)
+        binding.etStartMeter.setText(NumberUtil.formatForInput(last.startMeterKwh + last.chargedKwh))
+
+        applyTypeDefaults(last.type)
         val typeIndex = ChargingType.all.indexOf(last.type)
         if (typeIndex >= 0) binding.spinnerType.setSelection(typeIndex)
+    }
 
-        // Reset GPS souřadnic na ty z minulého záznamu, pokud je to relevantní
-        if (last.type == ChargingType.PUBLIC || last.type == ChargingType.GARAGE) {
-            savedLatitude = last.latitude
-            savedLongitude = last.longitude
-        }
+    /**
+     * Fills the values remembered for [type] from the latest record of that type:
+     * power, price, place and meter readings (garage meters start at the last garage end).
+     * A type never used before leaves those fields empty instead of carrying another type's values.
+     */
+    private fun applyTypeDefaults(type: ChargingType) {
+        val sessions = history ?: return
+        defaultsType = type
+        val last = FormDefaults.latestOfType(sessions, type)
+
+        fun setNumber(field: android.widget.EditText, value: Double?) =
+            field.setText(value?.let { NumberUtil.formatForInput(it) } ?: "")
+
+        setNumber(binding.etPower, last?.powerKw?.takeIf { it > 0.0 })
+        setNumber(binding.etPricePerKwh, last?.pricePerKwh)
+        setNumber(binding.etMainMeter, last?.let { FormDefaults.nextMainMeter(it) })
+        setNumber(binding.etGarageMeterStart, last?.let { FormDefaults.nextGarageMeter(it) })
+        binding.etTotalPrice.setText("")
+        binding.etLocation.setText(last?.locationName ?: "")
+        // GPS is reused only for fixed places (as before); a petrol station changes from fill to fill
+        val fixedPlace = type == ChargingType.PUBLIC || type == ChargingType.GARAGE
+        savedLatitude = if (fixedPlace) last?.latitude ?: 0.0 else 0.0
+        savedLongitude = if (fixedPlace) last?.longitude ?: 0.0 else 0.0
     }
 
     private fun setupCalculations() {
